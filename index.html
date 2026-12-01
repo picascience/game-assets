@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Game Assets — Karim</title>
+<style>
+  :root{--bg:#0f1115;--card:#1a1d24;--line:#2a2f3a;--txt:#e8eaf0;--mute:#8a91a3;--acc:#6ee7b7}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,sans-serif;padding:env(safe-area-inset-top) 0 40px}
+  header{position:sticky;top:0;z-index:2;background:rgba(15,17,21,.92);backdrop-filter:blur(10px);padding:14px 14px 10px;border-bottom:1px solid var(--line)}
+  h1{font-size:19px;margin:0 0 2px}
+  .sub{color:var(--mute);font-size:13px;margin-bottom:10px}
+  input{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px}
+  .chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}
+  .chip{flex:none;padding:6px 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--mute);font-size:13px;cursor:pointer}
+  .chip.on{background:var(--acc);color:#06281c;border-color:var(--acc);font-weight:600}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;padding:12px}
+  .it{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 6px 6px;text-align:center;cursor:pointer}
+  .it .im{height:64px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#20242c 0 25%,#191c22 0 50%) 0 0/14px 14px;border-radius:8px}
+  .it img{max-width:100%;max-height:64px;image-rendering:auto}
+  .it .snd{font-size:28px}
+  .it .n{font-size:10.5px;color:var(--mute);margin-top:5px;word-break:break-all;line-height:1.25}
+  .more{display:block;margin:4px auto 20px;padding:10px 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt)}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--acc);color:#06281c;padding:9px 14px;border-radius:10px;font-size:13px;font-weight:600;opacity:0;transition:.2s;pointer-events:none}
+  .toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>Game Assets</h1>
+  <div class="sub" id="sub">Chargement…</div>
+  <input id="q" type="search" placeholder="Chercher : button, star, laser, explosion…" autocomplete="off">
+  <div class="chips" id="packs"></div>
+  <div class="chips" id="types"></div>
+</header>
+<div class="grid" id="grid"></div>
+<button class="more" id="more" hidden>Voir plus</button>
+<div class="toast" id="toast"></div>
+<script>
+const BASE='kenney/';
+let all=[],pack='',type='',shown=0;const STEP=120;
+const $=id=>document.getElementById(id);
+function chip(el,label,val,cur,set){const b=document.createElement('button');b.className='chip'+(val===cur?' on':'');b.textContent=label;b.onclick=()=>{set(val);render(true)};el.appendChild(b)}
+function chips(d){
+  $('packs').innerHTML='';chip($('packs'),'Tous les packs','',pack,v=>pack=v);
+  Object.keys(d.packs).sort().forEach(p=>chip($('packs'),p+' ('+d.packs[p]+')',p,pack,v=>pack=v));
+  $('types').innerHTML='';[['Tout',''],['Images','image'],['Sons','son'],['Polices','police']].forEach(([l,v])=>chip($('types'),l,v,type,x=>type=x));
+}
+function filtered(){
+  const w=$('q').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return all.filter(a=>(!pack||a.pack===pack)&&(!type||a.type===type)&&w.every(x=>(a.chemin.toLowerCase()).includes(x)))
+    // une seule taille par image : on garde la version standard quand il y a des doublons 1x/2x/Retina
+    .filter(a=>!/\/(2x|Retina|Double)\//i.test(a.chemin));
+}
+let cur=[];
+function render(reset){
+  chips(window.__d);
+  if(reset){cur=filtered();shown=0;$('grid').innerHTML=''}
+  const g=$('grid');
+  cur.slice(shown,shown+STEP).forEach(a=>{
+    const d=document.createElement('div');d.className='it';
+    const url=BASE+a.chemin;
+    d.innerHTML=a.type==='image'?`<div class="im"><img loading="lazy" src="${encodeURI(url)}" alt=""></div>`:`<div class="im"><span class="snd">${a.type==='son'?'🔊':'🔤'}</span></div>`;
+    d.insertAdjacentHTML('beforeend',`<div class="n">${a.nom}${a.taille?' · '+a.taille:''}</div>`);
+    d.onclick=()=>{
+      if(a.type==='son'){new Audio(encodeURI(url)).play()}
+      const full=location.origin+location.pathname.replace(/index\.html$/,'')+url;
+      navigator.clipboard?.writeText(full).then(()=>toast('Lien copié : '+a.pack+'/'+a.nom),()=>toast(a.chemin));
+    };
+    g.appendChild(d);
+  });
+  shown+=STEP;$('more').hidden=shown>=cur.length;
+  $('sub').textContent=`${cur.length} résultats · ${all.length} assets CC0 (Kenney) · touche pour copier le lien`;
+}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1600)}
+$('q').oninput=()=>render(true);$('more').onclick=()=>render(false);
+fetch(BASE+'catalogue.json').then(r=>r.json()).then(d=>{window.__d=d;all=d.assets;render(true)})
+  .catch(()=>$('sub').textContent='Impossible de charger le catalogue.');
+</script>
+</body>
+</html>
